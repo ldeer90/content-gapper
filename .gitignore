@@ -1,0 +1,17 @@
+.DS_Store
+node_modules/
+.netlify/
+dist/
+build/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+*.local
+.tmp/
+tmp/
+
+# Ignore ad hoc local datasets by default, but keep the current sample tracked.
+*.csv
+!Topic Gap Analysis - Sheet1.csv
