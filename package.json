@@ -1,0 +1,10 @@
+{
+  "name": "seo-content-gap-analysis",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 4173",
+    "check": "node --check app.js && node --check shared/analysis.js && node --check netlify/functions/analyze.js && node --check netlify/functions/fingerprint.js"
+  }
+}

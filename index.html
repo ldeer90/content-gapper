@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SEO Content Gap Analysis</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">PRD v0.3 MVP</p>
+          <h1>Content gap analysis built around clusters, evidence, and editorial pillars.</h1>
+        </div>
+        <p class="hero-copy">Upload a URL list, pick the client domains, keep the dataset blog-only, and generate a roadmap with CSV exports plus an in-app bubble chart, heatmap, and evidence panel.</p>
+      </header>
+
+      <main class="layout">
+        <section class="panel controls">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Job setup</p>
+              <h2>Input and filtering</h2>
+            </div>
+            <div class="header-actions">
+              <button id="toggleSetup" class="ghost-button" type="button">Collapse</button>
+              <div class="progress" id="progress"></div>
+            </div>
+          </div>
+          <div id="controlsBody">
+
+          <label class="file-drop">
+            <span>Upload CSV URL list</span>
+            <input id="csvFile" type="file" accept=".csv">
+          </label>
+
+          <div class="field-grid">
+            <label>
+              <span>Include regex patterns</span>
+              <textarea id="includePatterns" rows="5"></textarea>
+            </label>
+            <label>
+              <span>Exclude regex patterns</span>
+              <textarea id="excludePatterns" rows="5" placeholder="/tag\n/category\n/author"></textarea>
+            </label>
+          </div>
+
+          <div class="field-grid split">
+            <section>
+              <p class="section-label">AI enrichment</p>
+              <label>
+                <span>Gemini model</span>
+                <select id="modelSelect"></select>
+              </label>
+              <label>
+                <span>API key (session only)</span>
+                <input id="apiKey" type="password" placeholder="Paste Gemini API key">
+              </label>
+              <p class="field-note">If provided, the tool will ask Gemini to refine cluster labels, add short descriptions, and improve pillar naming. The key is used only in this browser session and is not written into the repo.</p>
+            </section>
+            <section>
+              <p class="section-label">Model note</p>
+              <p class="field-note">Default is <code>gemini-2.5-flash</code>. This is the best price-performance option for high-volume labeling. You can switch to a stronger or cheaper model from the current official Gemini lineup.</p>
+            </section>
+          </div>
+
+          <div class="field-grid split">
+            <section>
+              <p class="section-label">Planning mode</p>
+              <label>
+                <span>Calendar horizon</span>
+                <select id="calendarHorizon">
+                  <option value="3" selected>3 months</option>
+                  <option value="4">4 months</option>
+                  <option value="5">5 months</option>
+                  <option value="6">6 months</option>
+                </select>
+              </label>
+              <label>
+                <span>Calendar mode</span>
+                <input id="calendarMode" type="text" value="monthly themes" readonly>
+              </label>
+              <p class="field-note">The roadmap and calendar are generated from the cluster priorities. Earlier months emphasize missing topics with the strongest competitive pressure.</p>
+            </section>
+            <section>
+              <p class="section-label">Strategy filters</p>
+              <label>
+                <span>Search topic or URL</span>
+                <input id="clusterSearch" type="search" placeholder="Japan eSIM, Vietnam itinerary, simify.com">
+              </label>
+              <label>
+                <span>Minimum priority</span>
+                <input id="priorityThreshold" type="range" min="0" max="100" value="0">
+              </label>
+              <p class="field-note">Use these filters to narrow the roadmap, coverage matrix, and calendar to the most presentation-ready opportunities.</p>
+            </section>
+          </div>
+
+          <div class="field-grid split">
+            <section>
+              <p class="section-label">Client domains</p>
+              <div class="selection-grid" id="domainPanel"></div>
+            </section>
+            <section>
+              <p class="section-label">Exclude competitor domains</p>
+              <div class="selection-grid" id="competitorPanel"></div>
+            </section>
+          </div>
+
+          <div class="action-row">
+            <button id="runAnalysis" class="primary-button">Run analysis</button>
+            <p id="status">Upload a CSV to start.</p>
+          </div>
+          </div>
+        </section>
+
+        <section class="panel summary">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Run summary</p>
+              <h2>Clustered opportunity map</h2>
+              <p class="analysis-copy">A quick readout of the job: how many pages were included, how many topic clusters were formed, and how many of those clusters are missing versus weak for the selected client domains.</p>
+            </div>
+            <div class="header-actions">
+              <button id="toggleSummary" class="ghost-button" type="button">Collapse</button>
+              <div class="export-row" id="exports"></div>
+            </div>
+          </div>
+          <div id="summaryBody">
+            <div class="summary-cards" id="summaryCards"></div>
+          </div>
+        </section>
+
+        <section class="panel workspace-panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Workspace</p>
+              <h2>Analysis views</h2>
+              <p class="analysis-copy">Switch between the main views instead of scrolling through the entire report. The inspector on the right stays available for drill-down.</p>
+            </div>
+            <div class="view-tabs" id="viewTabs">
+              <button class="view-tab is-active" data-view="overview" type="button">Overview</button>
+              <button class="view-tab" data-view="roadmap" type="button">Roadmap</button>
+              <button class="view-tab" data-view="calendar" type="button">Calendar</button>
+              <button class="view-tab" data-view="pillars" type="button">Pillars</button>
+              <button class="view-tab" data-view="coverage" type="button">Coverage</button>
+              <button class="view-tab" data-view="domains" type="button">Domains</button>
+            </div>
+          </div>
+          <div class="workspace-grid">
+            <div class="workspace-main">
+              <section class="view-panel chart-panel" data-view-panel="overview">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Visualisation</p>
+                    <h2>Quadrant bubble chart</h2>
+                    <p class="analysis-copy">Each bubble is a topic cluster. Left means weaker client coverage, higher means more competitor consensus, and bigger means a higher-priority opportunity. Hover a bubble to inspect it without crowding the chart.</p>
+                  </div>
+                  <div class="filter-row" id="bubbleFilters"></div>
+                </div>
+                <div id="chart" class="chart-surface"></div>
+              </section>
+
+              <section class="view-panel roadmap-panel is-hidden" data-view-panel="roadmap">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Actions</p>
+                    <h2>Roadmap</h2>
+                    <p class="analysis-copy">This is the ranked action queue behind the calendar. Each row explains what should be written or improved next, why it matters, and which URLs provide the evidence.</p>
+                  </div>
+                </div>
+                <div id="roadmap" class="table-wrap"></div>
+              </section>
+
+              <section class="view-panel calendar-panel is-hidden" data-view-panel="calendar">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Calendar</p>
+                    <h2>Monthly content calendar</h2>
+                    <p class="analysis-copy">This rolls the roadmap into a month-by-month publishing plan grouped by pillar, so you can show the sequencing as an editorial program rather than a flat backlog.</p>
+                  </div>
+                </div>
+                <div id="calendar" class="calendar-grid"></div>
+              </section>
+
+              <section class="view-panel pillars-panel is-hidden" data-view-panel="pillars">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Roadmap</p>
+                    <h2>Pillar explorer</h2>
+                    <p class="analysis-copy">This groups the opportunity set into broader editorial themes. Open a pillar to see its clusters, the URLs each domain already has in that theme, and the specific gaps that should drive the content plan.</p>
+                  </div>
+                </div>
+                <div id="pillars"></div>
+              </section>
+
+              <section class="view-panel coverage-panel is-hidden" data-view-panel="coverage">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Coverage</p>
+                    <h2>Coverage matrix</h2>
+                    <p class="analysis-copy">Rows are topic clusters and columns are domains. Each cell shows coverage status, page count, and depth proxies so you can see whether the client is missing, weak, covered, or leading by theme.</p>
+                  </div>
+                </div>
+                <div id="coverage" class="table-wrap"></div>
+              </section>
+
+              <section class="view-panel domains-panel is-hidden" data-view-panel="domains">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Domains</p>
+                    <h2>URL comparison board</h2>
+                    <p class="analysis-copy">Compare all URLs across domains in separate columns. Filter by pillar or cluster origin, then order the cards by priority, title, similarity, or word count.</p>
+                  </div>
+                  <div class="filter-row domain-board-controls">
+                    <label>
+                      <span>Search URLs</span>
+                      <input id="domainSearch" type="search" placeholder="gmail, esim, tokyo">
+                    </label>
+                    <label>
+                      <span>Domain set</span>
+                      <select id="domainRoleFilter">
+                        <option value="all">All domains</option>
+                        <option value="competitor">Competitors only</option>
+                        <option value="client">Clients only</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Pillar</span>
+                      <select id="domainPillarFilter">
+                        <option value="">All pillars</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Cluster origin</span>
+                      <select id="domainOriginFilter">
+                        <option value="">All origins</option>
+                        <option value="shared">Shared</option>
+                        <option value="client_only">Client only</option>
+                        <option value="competitor_only">Competitor only</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>Order by</span>
+                      <select id="domainSortBy">
+                        <option value="priority">Priority</option>
+                        <option value="similarity">Similarity</option>
+                        <option value="word_count">Word count</option>
+                        <option value="title">Title A-Z</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                <div id="domainsBoard" class="domain-board"></div>
+              </section>
+            </div>
+
+            <aside class="workspace-inspector">
+              <section class="panel evidence-panel inspector-panel">
+                <div class="panel-header">
+                  <div>
+                    <p class="eyebrow">Drill-down</p>
+                    <h2>Inspector</h2>
+                    <p class="analysis-copy">Click a cluster from any main view to inspect its evidence, coverage mix, URLs, and recommended action.</p>
+                  </div>
+                </div>
+                <div id="evidence"></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
