@@ -33,10 +33,94 @@
           </div>
           <div id="controlsBody">
 
-          <label class="file-drop">
-            <span>Upload CSV URL list</span>
-            <input id="csvFile" type="file" accept=".csv">
-          </label>
+          <div class="field-grid split">
+            <section>
+              <p class="section-label">Input source</p>
+              <label>
+                <span>Input mode</span>
+                <select id="inputMode">
+                  <option value="csv" selected>CSV upload</option>
+                  <option value="sitemaps">Sitemaps</option>
+                </select>
+              </label>
+              <p class="field-note">Use CSV when you already have a merged URL list. Use sitemaps when you want to pull URLs directly from one client domain and up to three competitor domains.</p>
+            </section>
+            <section>
+              <p class="section-label">Sitemap mode note</p>
+              <p class="field-note">Each domain can have multiple sitemap URLs, one per line. Sitemap indexes are supported. In local static mode the app will try browser fetches if the sitemap endpoint is unavailable, which depends on the target site allowing CORS.</p>
+            </section>
+          </div>
+
+          <div id="csvInputSection">
+            <label class="file-drop">
+              <span>Upload CSV URL list</span>
+              <input id="csvFile" type="file" accept=".csv">
+            </label>
+          </div>
+
+          <div id="sitemapInputSection" class="is-collapsed">
+            <div class="sitemap-grid">
+              <article class="sitemap-card sitemap-group" data-role="client">
+                <div class="sitemap-card-header">
+                  <p class="eyebrow">Client</p>
+                  <h3>Client sitemaps</h3>
+                </div>
+                <label>
+                  <span>Client domain</span>
+                  <input class="sitemap-domain" type="text" placeholder="travelkon.com.au">
+                </label>
+                <label>
+                  <span>Sitemap URLs</span>
+                  <textarea class="sitemap-list" rows="5" placeholder="https://www.travelkon.com.au/sitemap.xml&#10;https://www.travelkon.com.au/blog-sitemap.xml"></textarea>
+                </label>
+              </article>
+
+              <article class="sitemap-card sitemap-group" data-role="competitor">
+                <div class="sitemap-card-header">
+                  <p class="eyebrow">Competitor 1</p>
+                  <h3>Competitor sitemaps</h3>
+                </div>
+                <label>
+                  <span>Competitor domain</span>
+                  <input class="sitemap-domain" type="text" placeholder="airalo.com">
+                </label>
+                <label>
+                  <span>Sitemap URLs</span>
+                  <textarea class="sitemap-list" rows="5" placeholder="https://www.airalo.com/sitemap.xml&#10;https://www.airalo.com/blog-sitemap.xml"></textarea>
+                </label>
+              </article>
+
+              <article class="sitemap-card sitemap-group" data-role="competitor">
+                <div class="sitemap-card-header">
+                  <p class="eyebrow">Competitor 2</p>
+                  <h3>Competitor sitemaps</h3>
+                </div>
+                <label>
+                  <span>Competitor domain</span>
+                  <input class="sitemap-domain" type="text" placeholder="simcorner.com">
+                </label>
+                <label>
+                  <span>Sitemap URLs</span>
+                  <textarea class="sitemap-list" rows="5" placeholder="https://simcorner.com/sitemap.xml&#10;https://simcorner.com/blogs/sitemap.xml"></textarea>
+                </label>
+              </article>
+
+              <article class="sitemap-card sitemap-group" data-role="competitor">
+                <div class="sitemap-card-header">
+                  <p class="eyebrow">Competitor 3</p>
+                  <h3>Competitor sitemaps</h3>
+                </div>
+                <label>
+                  <span>Competitor domain</span>
+                  <input class="sitemap-domain" type="text" placeholder="simify.com">
+                </label>
+                <label>
+                  <span>Sitemap URLs</span>
+                  <textarea class="sitemap-list" rows="5" placeholder="https://simify.com/sitemap.xml&#10;https://simify.com/blog-sitemap.xml"></textarea>
+                </label>
+              </article>
+            </div>
+          </div>
 
           <div class="field-grid">
             <label>

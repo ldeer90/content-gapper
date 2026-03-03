@@ -12,9 +12,11 @@ const GEMINI_MODELS = [
 
 const state = {
   records: [],
+  recordSource: '',
   domains: [],
   clientDomains: [],
   excludedCompetitors: [],
+  inputMode: 'csv',
   result: null,
   selectedCluster: null,
   selectedPillar: null,
@@ -27,7 +29,10 @@ const state = {
 };
 
 const els = {
+  inputMode: document.querySelector('#inputMode'),
   fileInput: document.querySelector('#csvFile'),
+  csvInputSection: document.querySelector('#csvInputSection'),
+  sitemapInputSection: document.querySelector('#sitemapInputSection'),
   includePatterns: document.querySelector('#includePatterns'),
   excludePatterns: document.querySelector('#excludePatterns'),
   modelSelect: document.querySelector('#modelSelect'),
@@ -82,13 +87,14 @@ function splitPiped(value) {
   return String(value || '').split(/\s*\|\s*/).map((item) => item.trim()).filter(Boolean);
 }
 
-function deriveDomains(records) {
+function deriveDomains(records, preferredClients = []) {
   const domains = Array.from(new Set(records
     .map((record) => Object.values(record).find((value) => /^https?:\/\//i.test(value || '')))
     .map((url) => extractDomain(url || ''))
     .filter(Boolean))).sort();
   state.domains = domains;
-  state.clientDomains = domains.slice(0, 1);
+  const selectedClients = preferredClients.filter((domain) => domains.includes(domain));
+  state.clientDomains = selectedClients.length ? selectedClients : domains.slice(0, 1);
   renderDomainSelectors();
 }
 
@@ -109,6 +115,10 @@ function renderDomainSelectors() {
 }
 
 function bindInputs() {
+  els.inputMode.addEventListener('change', (event) => {
+    state.inputMode = event.target.value;
+    renderInputMode();
+  });
   document.addEventListener('change', (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
@@ -142,8 +152,168 @@ function bindInputs() {
   }));
 }
 
+function renderInputMode() {
+  const sitemapMode = state.inputMode === 'sitemaps';
+  els.csvInputSection.classList.toggle('is-collapsed', sitemapMode);
+  els.sitemapInputSection.classList.toggle('is-collapsed', !sitemapMode);
+  setStatus(sitemapMode ? 'Enter one client sitemap set and up to three competitor sitemap sets, then run the analysis.' : 'Upload a CSV to start.');
+}
+
 function searchQuery() {
   return els.clusterSearch.value.trim().toLowerCase();
+}
+
+function splitLines(value) {
+  return String(value || '').split(/\n+/).map((item) => item.trim()).filter(Boolean);
+}
+
+function normalizeDomainHint(value) {
+  const trimmed = String(value || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  if (!trimmed) return '';
+  return extractDomain(`https://${trimmed}`) || trimmed.toLowerCase();
+}
+
+function dedupe(values) {
+  return Array.from(new Set(values.filter(Boolean)));
+}
+
+function readSitemapGroups() {
+  return Array.from(document.querySelectorAll('.sitemap-group')).map((group) => ({
+    role: group.getAttribute('data-role') || 'competitor',
+    domain: normalizeDomainHint(group.querySelector('.sitemap-domain')?.value || ''),
+    sitemapUrls: dedupe(splitLines(group.querySelector('.sitemap-list')?.value || ''))
+  })).filter((group) => group.domain || group.sitemapUrls.length);
+}
+
+function parseSitemapXml(xmlText) {
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(String(xmlText || ''), 'application/xml');
+  const parserError = xml.querySelector('parsererror');
+  if (parserError) {
+    const fallbackLocs = Array.from(String(xmlText || '').matchAll(/<loc>([\s\S]*?)<\/loc>/gi)).map((match) => match[1].trim()).filter(Boolean);
+    return { sitemapUrls: [], pageUrls: fallbackLocs };
+  }
+  const sitemapUrls = Array.from(xml.getElementsByTagName('sitemap'))
+    .map((node) => node.getElementsByTagName('loc')[0]?.textContent?.trim() || '')
+    .filter(Boolean);
+  const pageUrls = Array.from(xml.getElementsByTagName('url'))
+    .map((node) => node.getElementsByTagName('loc')[0]?.textContent?.trim() || '')
+    .filter(Boolean);
+  if (!sitemapUrls.length && !pageUrls.length) {
+    const fallbackLocs = Array.from(String(xmlText || '').matchAll(/<loc>([\s\S]*?)<\/loc>/gi)).map((match) => match[1].trim()).filter(Boolean);
+    return { sitemapUrls: [], pageUrls: fallbackLocs };
+  }
+  return { sitemapUrls, pageUrls };
+}
+
+async function crawlSitemapInBrowser(url, visited = new Set(), depth = 0) {
+  if (!url || visited.has(url) || depth > 6) return { pageUrls: [], fetchedSitemaps: [], errors: [] };
+  visited.add(url);
+  try {
+    const response = await fetch(url, { redirect: 'follow' });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const xmlText = await response.text();
+    const parsed = parseSitemapXml(xmlText);
+    const childResults = [];
+    for (const sitemapUrl of parsed.sitemapUrls) {
+      childResults.push(await crawlSitemapInBrowser(sitemapUrl, visited, depth + 1));
+    }
+    return {
+      pageUrls: dedupe([...(parsed.pageUrls || []), ...childResults.flatMap((result) => result.pageUrls)]),
+      fetchedSitemaps: dedupe([response.url || url, ...childResults.flatMap((result) => result.fetchedSitemaps)]),
+      errors: childResults.flatMap((result) => result.errors)
+    };
+  } catch (error) {
+    return {
+      pageUrls: [],
+      fetchedSitemaps: [],
+      errors: [{ sitemapUrl: url, message: error instanceof Error ? error.message : 'Fetch failed' }]
+    };
+  }
+}
+
+function filterGroupUrlsByDomain(urls, domainHint) {
+  const expectedDomain = normalizeDomainHint(domainHint);
+  const normalizedUrls = dedupe(urls);
+  if (!expectedDomain) return normalizedUrls;
+  return normalizedUrls.filter((url) => extractDomain(url) === expectedDomain);
+}
+
+async function fetchSitemapsInBrowser(groups) {
+  const resolvedGroups = [];
+  for (const group of groups) {
+    const groupResults = [];
+    for (const sitemapUrl of group.sitemapUrls) {
+      groupResults.push(await crawlSitemapInBrowser(sitemapUrl));
+    }
+    const pageUrls = filterGroupUrlsByDomain(groupResults.flatMap((result) => result.pageUrls), group.domain);
+    const resolvedDomain = group.domain || normalizeDomainHint(pageUrls[0] || '');
+    resolvedGroups.push({
+      ...group,
+      resolvedDomain,
+      urls: pageUrls,
+      urlCount: pageUrls.length,
+      fetchedSitemaps: dedupe(groupResults.flatMap((result) => result.fetchedSitemaps)),
+      errors: groupResults.flatMap((result) => result.errors)
+    });
+  }
+  return {
+    source: 'browser',
+    groups: resolvedGroups,
+    records: resolvedGroups.flatMap((group) => group.urls.map((url) => ({ URL: url })))
+  };
+}
+
+async function fetchSitemapRecords(groups) {
+  try {
+    const response = await fetch('/api/sitemaps', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ groups })
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(text || `HTTP ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    setStatus(`Sitemap API unavailable, trying browser fetches. ${error instanceof Error ? error.message : ''}`);
+    return fetchSitemapsInBrowser(groups);
+  }
+}
+
+async function prepareSitemapRecords() {
+  const groups = readSitemapGroups();
+  const clientGroups = groups.filter((group) => group.role === 'client' && group.sitemapUrls.length);
+  const competitorGroups = groups.filter((group) => group.role === 'competitor' && group.sitemapUrls.length);
+
+  if (!clientGroups.length) {
+    throw new Error('Add at least one client sitemap URL.');
+  }
+
+  if (!competitorGroups.length) {
+    throw new Error('Add at least one competitor sitemap URL.');
+  }
+
+  setStatus('Fetching sitemap URLs and resolving sitemap indexes.');
+  updateProgress(15);
+  const payload = await fetchSitemapRecords(groups);
+  const records = Array.isArray(payload.records) ? payload.records : [];
+  if (!records.length) {
+    throw new Error('No URLs were extracted from the supplied sitemaps.');
+  }
+  const resolvedClientDomains = (payload.groups || [])
+    .filter((group) => group.role === 'client')
+    .map((group) => normalizeDomainHint(group.resolvedDomain || group.domain))
+    .filter(Boolean);
+  deriveDomains(records, resolvedClientDomains);
+  state.records = records;
+  state.recordSource = 'sitemaps';
+  state.excludedCompetitors = [];
+  renderDomainSelectors();
+  const summary = (payload.groups || []).map((group) => `${group.resolvedDomain || group.domain || 'unknown'}: ${group.urlCount || 0}`).join(' · ');
+  setStatus(`Loaded ${records.length} URLs from sitemaps. ${summary}`);
+  updateProgress(32);
 }
 
 function priorityThreshold() {
@@ -900,13 +1070,21 @@ async function handleFileUpload(event) {
   setStatus('Parsing CSV and deriving domains.');
   updateProgress(15);
   state.records = parseCsv(await file.text());
+  state.recordSource = 'csv';
   deriveDomains(state.records);
   setStatus(`Loaded ${state.records.length} rows. Select client domains and run the analysis.`);
   updateProgress(30);
 }
 
 async function runLocalAnalysis() {
-  if (!state.records.length) {
+  if (state.inputMode === 'sitemaps') {
+    try {
+      await prepareSitemapRecords();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Sitemap ingestion failed.');
+      return;
+    }
+  } else if (state.recordSource !== 'csv' || !state.records.length) {
     setStatus('Upload a CSV first.');
     return;
   }
@@ -964,5 +1142,6 @@ async function runLocalAnalysis() {
 }
 
 bindInputs();
+renderInputMode();
 els.fileInput.addEventListener('change', handleFileUpload);
 els.runButton.addEventListener('click', runLocalAnalysis);

@@ -11,3 +11,8 @@
   from = "/api/fingerprint"
   to = "/.netlify/functions/fingerprint"
   status = 200
+
+[[redirects]]
+  from = "/api/sitemaps"
+  to = "/.netlify/functions/sitemaps"
+  status = 200
